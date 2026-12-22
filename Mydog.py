@@ -3,7 +3,7 @@ import pathlib
 import tkinter as tk
 from PIL import Image, ImageTk
 
-KEY = '#ff00fe'                # this colour becomes invisible
+KEY = '#ff00fe'                      # this colour becomes invisible
 
 # --- the window ---
 root = tk.Tk()
@@ -44,7 +44,6 @@ mirrored = {
 
 label = tk.Label(root, bg=KEY, bd=0)
 label.pack()
-label.bind('<Button-3>', lambda event: root.destroy())   # right-click quits
 
 # --- what the dog is doing now ---
 x = 300
@@ -74,7 +73,7 @@ def animate():
     label.config(image=frames[step % len(frames)])
     root.geometry(f'+{x}+{y}')
     step += 1
-    time_left -= delay
+    time_left -= delay 
     if time_left <= 0:
         if action == 'idle':
             choose(random.choice(['walk', 'run', 'play', 'sit', 'sleep']))
@@ -82,6 +81,42 @@ def animate():
             choose('idle')
     root.after(delay, animate)
 
-label.bind('<Button-1>', lambda event: choose('play'))   # click to play
+# --- clicking and dragging ---
+moved = False
+
+def press(event):
+    global moved, grab_x, grab_y
+    moved = False
+    grab_x, grab_y = event.x, event.y
+
+def drag(event):
+    global x, y, moved
+    if abs(event.x - grab_x) + abs(event.y - grab_y) > 5:
+        moved = True
+    if moved:
+        choose('idle')
+        x = event.x_root - grab_x
+        y = event.y_root - grab_y
+        root.geometry(f'+{x}+{y}')
+
+def release(event):
+    global y
+    if moved:
+        y = root.winfo_screenheight() - 200    # drop back to the floor
+    else:
+        choose('play')
+
+# --- the right-click menu ---
+menu = tk.Menu(root, tearoff=0)
+for name in ['walk', 'run', 'play', 'sit', 'sleep']:
+    menu.add_command(label=name.title(), command=lambda n=name: choose(n))
+menu.add_separator()
+menu.add_command(label='Quit', command=root.destroy)
+
+label.bind('<ButtonPress-1>', press)
+label.bind('<B1-Motion>', drag)
+label.bind('<ButtonRelease-1>', release)
+label.bind('<Button-3>', lambda event: menu.tk_popup(event.x_root, event.y_root))
+
 animate()
 root.mainloop()
