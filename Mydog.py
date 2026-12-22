@@ -38,17 +38,24 @@ def pictures(name, numbers, flip=False):
 
 # name: (frames, milliseconds per frame, speed, seconds it lasts)
 actions = {
-    'idle':  (pictures('idle', [0,0,0,0,0,0,1,2,3,1]), 160,  0,   5),
-    'walk':  (pictures('walk', range(6)),              130, 10,  20),
-    'run':   (pictures('run', [0,1,3,4]),               90, 20,  10),
-    'play':  (pictures('play', range(5)),              170,  0,  20),
-    'sit':   (pictures('sit', range(4)),               350,  0, 120),
-    'sleep': (pictures('sleep', range(5)),             550,  0, 240),
+    'idle':    (pictures('idle', [0,0,0,0,0,0,1,2,3,1]), 160,  0,   5),
+    'walk':    (pictures('walk', range(6)),              130, 10,  20),
+    'run':     (pictures('run', [0,1,3,4]),               90, 20,  10),
+    'play':    (pictures('play', range(5)),              170,  0,  20),
+    'sit':     (pictures('sit', range(4)),               350,  0, 120),
+    'sleep':   (pictures('sleep', range(5)),             550,  0, 240),
+    'stretch': (pictures('stretch', [0,1,2,2,2,3,0,4]),  180,  0, 1.5),
 }
 mirrored = {
     'walk': pictures('walk', range(6), True),
     'run':  pictures('run', [0,1,3,4], True),
 }
+
+# some jump pictures face the other way, so flip them one by one
+jump_left = [load('jump_0')] + [load(f'jump_{i}', True) for i in [1,2,3]]
+jump_right = [load('jump_0', True)] + [load(f'jump_{i}') for i in [1,2,3]]
+actions['jump'] = (jump_left, 180, 15, 0.72)
+mirrored['jump'] = jump_right
 
 label = tk.Label(root, bg=KEY, bd=0)
 label.pack()
@@ -106,7 +113,7 @@ def animate():
     time_left -= delay
     if time_left <= 0:
         if action == 'idle':
-            choose(random.choice(['walk', 'run', 'play', 'sit', 'sleep']))
+            choose(random.choice(['walk', 'run', 'play', 'sit', 'sleep', 'stretch', 'jump']))
         else:
             choose('idle')
     root.after(delay, animate)
@@ -148,7 +155,7 @@ def toggle_follow():
 
 # --- the right-click menu ---
 menu = tk.Menu(root, tearoff=0)
-for name in ['walk', 'run', 'play', 'sit', 'sleep']:
+for name in ['walk', 'run', 'play', 'sit', 'sleep', 'stretch', 'jump']:
     menu.add_command(label=name.title(), command=lambda n=name: command(n))
 menu.add_checkbutton(label='Follow my mouse', variable=follow, command=toggle_follow)
 menu.add_separator()
