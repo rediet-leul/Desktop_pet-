@@ -1,3 +1,5 @@
+import ctypes
+from ctypes import wintypes
 import random
 import pathlib
 import tkinter as tk
@@ -13,6 +15,12 @@ root.attributes('-topmost', True)
 root.attributes('-transparentcolor', KEY)
 
 folder = pathlib.Path(__file__).parent / 'frames'
+
+# --- the part of the screen not covered by the taskbar ---
+area = wintypes.RECT()
+ctypes.windll.user32.SystemParametersInfoW(48, 0, ctypes.byref(area), 0)
+left, right = area.left, area.right - 200
+top, floor = area.top, area.bottom - 200
 
 # --- the pictures ---
 def load(name, flip=False):
@@ -46,12 +54,12 @@ label = tk.Label(root, bg=KEY, bd=0)
 label.pack()
 
 # --- what the dog is doing now ---
-x = 300
-y = root.winfo_screenheight() - 200
+x, y = left + 300, floor
 direction = -1
 action = 'idle'
 time_left = 5000
 step = 0
+follow = tk.BooleanVar(value=False)
 
 def choose(new):
     global action, time_left, step, direction
@@ -59,21 +67,43 @@ def choose(new):
     time_left = actions[new][3] * 1000
     direction = random.choice([-1, 1])
 
+def chase():
+    global x, y, step
+    px, py = root.winfo_pointerxy()
+    side = -1 if px > x + 100 else 1               # stop beside the cursor
+    tx = min(max(px + side * 120 - 100, left), right)
+    ty = min(max(py - 150, top), floor)
+    dx, dy = tx - x, ty - y
+    distance = (dx*dx + dy*dy) ** 0.5
+    if distance > 20:
+        x += round(dx / distance * 20)
+        y += round(dy / distance * 20)
+        frames = mirrored['run'] if dx > 0 else actions['run'][0]
+        label.config(image=frames[step % len(frames)])
+    else:
+        label.config(image=actions['sit'][0][0])   # caught up, so sit
+    step += 1
+
 # --- the loop ---
 def animate():
     global x, direction, step, time_left
+    if follow.get():
+        chase()
+        root.geometry(f'+{x}+{y}')
+        root.after(90, animate)
+        return
     frames, delay, speed, _ = actions[action]
     x += speed * direction
-    if x <= 0:
-        x, direction = 0, 1
-    if x >= root.winfo_screenwidth() - 200:
-        x, direction = root.winfo_screenwidth() - 200, -1
+    if x <= left:
+        x, direction = left, 1
+    if x >= right:
+        x, direction = right, -1
     if direction > 0 and action in mirrored:
         frames = mirrored[action]
     label.config(image=frames[step % len(frames)])
     root.geometry(f'+{x}+{y}')
     step += 1
-    time_left -= delay 
+    time_left -= delay
     if time_left <= 0:
         if action == 'idle':
             choose(random.choice(['walk', 'run', 'play', 'sit', 'sleep']))
@@ -83,6 +113,12 @@ def animate():
 
 # --- clicking and dragging ---
 moved = False
+
+def command(name):
+    global y
+    follow.set(False)
+    y = floor
+    choose(name)
 
 def press(event):
     global moved, grab_x, grab_y
@@ -94,22 +130,27 @@ def drag(event):
     if abs(event.x - grab_x) + abs(event.y - grab_y) > 5:
         moved = True
     if moved:
+        follow.set(False)
         choose('idle')
         x = event.x_root - grab_x
         y = event.y_root - grab_y
         root.geometry(f'+{x}+{y}')
 
 def release(event):
-    global y
     if moved:
-        y = root.winfo_screenheight() - 200    # drop back to the floor
+        command('idle')       # drop back to the floor
     else:
-        choose('play')
+        command('play')
+
+def toggle_follow():
+    if not follow.get():
+        command('idle')
 
 # --- the right-click menu ---
 menu = tk.Menu(root, tearoff=0)
 for name in ['walk', 'run', 'play', 'sit', 'sleep']:
-    menu.add_command(label=name.title(), command=lambda n=name: choose(n))
+    menu.add_command(label=name.title(), command=lambda n=name: command(n))
+menu.add_checkbutton(label='Follow my mouse', variable=follow, command=toggle_follow)
 menu.add_separator()
 menu.add_command(label='Quit', command=root.destroy)
 
@@ -117,6 +158,12 @@ label.bind('<ButtonPress-1>', press)
 label.bind('<B1-Motion>', drag)
 label.bind('<ButtonRelease-1>', release)
 label.bind('<Button-3>', lambda event: menu.tk_popup(event.x_root, event.y_root))
+
+# --- don't take keyboard focus, and stay out of Alt+Tab ---
+root.update()
+user32 = ctypes.windll.user32
+hwnd = user32.GetParent(root.winfo_id())
+user32.SetWindowLongW(hwnd, -20, user32.GetWindowLongW(hwnd, -20) | 0x08000000 | 0x80)
 
 animate()
 root.mainloop()
